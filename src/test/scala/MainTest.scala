@@ -1726,7 +1726,11 @@ class MainTest {
       .collect()
       .sortWith((t1, t2) => t1.toString() <= t2.toString())
 
-    res.zip(expected).foreach(t => assert(t._1.toString() == t._2))
+    res.zip(expected).foreach(t =>
+      if (t._1.toString() != t._2) {
+        print(t)
+      }
+      assert(t._1.toString() == t._2))
   }
 
   @Test(timeout = 60000)

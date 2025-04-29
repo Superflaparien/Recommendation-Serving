@@ -19,5 +19,16 @@ class RatingsLoader(sc : SparkContext, path : String) extends Serializable {
    *
    * @return The RDD for the given ratings
    */
-  def load() : RDD[(Int, Int, Option[Double], Double, Int)] = ???
+  def load() : RDD[(Int, Int, Option[Double], Double, Int)] = {
+    val fullPath = getClass.getResource(path).getPath
+    val lines = sc.textFile(fullPath)
+
+    lines.map { line =>
+      //Split collumns
+      val Array(userIdStr, idMovieStr, ratingStr, timestampStr) = line.split("\\|", 4)
+
+
+      (userIdStr.toInt, idMovieStr.toInt, None, ratingStr.toDouble, timestampStr.toInt)
+    }
+  }
 }

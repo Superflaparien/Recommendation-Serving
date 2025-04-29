@@ -19,6 +19,21 @@ class MoviesLoader(sc: SparkContext, path: String) extends Serializable {
    *
    * @return The RDD for the given titles
    */
-  def load(): RDD[(Int, String, List[String])] = ??? //Test
+  def load(): RDD[(Int, String, List[String])] = {
+    // locate the file in resources
+    val fullPath = getClass.getResource(path).getPath
+    val lines = sc.textFile(fullPath)
+
+    lines.map { line =>
+      //Split collumns 
+      val Array(idStr, titleSte, genresStr) = line.split("\\|", 3)
+      
+      val id     = idStr.toInt
+      val title  = titleSte.replaceAll("\"", "")
+      val genres = genresStr.replaceAll("\"", "").split("\\|").toList
+      
+      (id, title, genres)
+      }
+  }
 }
 
