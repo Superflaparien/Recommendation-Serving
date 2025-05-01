@@ -12,13 +12,10 @@ class BaselinePredictor() extends Serializable {
   private var allMoviesGlobalAverage:Double = 0.0
 
   private def scale(x:Double, r:Double): Double = {
-    print("Scale : x=" + x + " r="+r )
     x.compareTo(r) match
       case a if a<0 =>
-        print("cas x < r\n")
         r - 1 // case x < r
       case a if a>0 =>
-        print("cas x > r, output = " + (5-r) + "\n")
         5 - r // case x > r
 
       case a if a==0 => 1.0
@@ -71,7 +68,6 @@ class BaselinePredictor() extends Serializable {
     movieData
       .map((id, avg) =>
         val predict = userAverage +  avg * scale(userAverage + avg, userAverage)
-        print("User average = " + userAverage + " movieAverage = " + avg + "\n")
         (id, predict))
   }
 }
