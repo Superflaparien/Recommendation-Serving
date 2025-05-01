@@ -14,7 +14,9 @@ class Aggregator(sc: SparkContext) extends Serializable {
   private var state = null
   private var partitioner = null
 
-  private var aggregate: RDD[(String, (Double, List[String]))] = null
+  // After init, will become a mapping of (id, (Title, SumOfRatings, NumberOfRatings, genres))
+  private var aggregate: RDD[(Int, (String, Double, Int, List[String]))] = null
+
 
   /**
    * Use the initial ratings and titles to compute the average rating for each title.
@@ -32,12 +34,13 @@ class Aggregator(sc: SparkContext) extends Serializable {
     aggregate = ratings
       .map( (userId, titleId, option, rating, timestamp) => (titleId, (userId, rating, timestamp, 1)) )
       .reduceByKey((a, b) => (a._1, a._2 + b._2, a._3, a._4 + b._4)) // (_(unused), SumOfGrades, _(unused) , countNumberOfGrades)
-      .map((titleId, agg) => (titleId, agg._2 / agg._4)) //After this we have : (Id, AverageGrade)
-      .join( title
+      .map((titleId, agg) => (titleId, (agg._2, agg._4))) //After this we have : (Id, SumOfGrades, NumberOfGrades)
+      .fullOuterJoin(title
         .map((id, title, genres) => (id, (title, genres)) )) //Join with titles and genres.
-      .map((a, b) =>  (b._2._1, (b._1, b._2._2))) // mapping to have (Title, (rating, genres))
-
-
+      .map((a, b) =>
+        val sumOfGrade = if (b._1.isDefined) b._1.get._1 else 0.0
+        val numberOfRatings = if (b._1.isDefined) b._1.get._2 else 0
+        (a, (b._2.get._1, sumOfGrade, numberOfRatings, b._2.get._2))) // mapping to have (Id, (Title, SumOfRating, NumberOfRatings, genres))
   }
 
   /**
@@ -46,7 +49,13 @@ class Aggregator(sc: SparkContext) extends Serializable {
    * @return The pairs of titles and ratings
    */
   def getResult(): RDD[(String, Double)] = {
-    aggregate.map((title, avgAndGenres) => (title, avgAndGenres._1))
+    //GCG = (Sum Of grades, Number of grades, list of Genres)
+    aggregate.map((id, agg) =>
+      if (agg._3 != 0) {
+        (agg._1, agg._2 / agg._3)
+      } else {
+        (agg._1, 0.0)
+      })
   }
 
   /**
@@ -60,8 +69,10 @@ class Aggregator(sc: SparkContext) extends Serializable {
    */
   def getKeywordQueryResult(keywords: List[String]): Double = {
     val avg_And_Count = aggregate.aggregate((0.0, 0))((tuple, agg) =>
-      if (keywords.forall(item => (agg._1 :: agg._2._2).exists(a => a.equals(item) || a.contains(item)))) {
-        (tuple._1 + agg._2._1, tuple._2 + 1)
+      if (keywords.forall(item => (agg._2._1 :: agg._2._4).exists(a => a.equals(item) || a.contains(item)))) {
+        val avg = if (agg._2._3 != 0) (agg._2._2 / agg._2._3) else 0.0
+
+        (tuple._1 + avg, tuple._2 + 1)
       } else {
         tuple
       },
@@ -71,7 +82,7 @@ class Aggregator(sc: SparkContext) extends Serializable {
     if (avg_And_Count._2 == 0) {
       -1.0
     } else {
-      avg_And_Count._1 / avg_And_Count._2
+      (avg_And_Count._1 / avg_And_Count._2)
     }
   }
 
@@ -81,5 +92,26 @@ class Aggregator(sc: SparkContext) extends Serializable {
    *  @param delta Delta ratings that haven't been included previously in aggregates
    *        format: (user_id: Int, title_id: Int, old_rating: Option[Double], rating: Double, timestamp: Int)
    */
-  def updateResult(delta_ : Array[(Int, Int, Option[Double], Double, Int)]): Unit = ???
+  def updateResult(delta_ : Array[(Int, Int, Option[Double], Double, Int)]): Unit = {
+    val temp = sc.parallelize(delta_).map( (userId, titleId, option, rating, timestamp) =>
+
+        val ratingChange = if (option.isDefined) (rating -option.get) else rating
+        val nmbrOfRatingChange = if (option.isDefined) 0 else 1
+        (titleId, (userId, ratingChange, timestamp, nmbrOfRatingChange)) )
+      .reduceByKey((a, b) => (a._1, a._2+b._2, a._3, a._4+b._4)) // (_(unused), updateToSumOfGrades, _(unused) , UpdateToNumberOfGrades)
+      .map((titleId, agg) => (titleId, (agg._2, agg._4))) //After this we have : (Id, SumOfGrades, NumberOfGrades)
+
+    aggregate = aggregate.fullOuterJoin(temp)
+      .map((id, bulk) =>
+        val title = bulk._1.get._1
+        val aggRatings = bulk._1.get._2
+        val tpRatings = if (bulk._2.isDefined) bulk._2.get._1 else 0.0
+        val aggRatCount = bulk._1.get._3
+        val tpRatCount = if (bulk._2.isDefined) bulk._2.get._2 else 0
+
+        (id, (title, tpRatings + aggRatings, tpRatCount + aggRatCount, bulk._1.get._4))
+       //id, (title,     SumOfRatings      ,     NumberOfRatings     ,   genres      )
+    )
+
+  }
 }
