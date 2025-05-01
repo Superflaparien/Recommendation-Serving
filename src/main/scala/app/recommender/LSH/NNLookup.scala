@@ -16,5 +16,9 @@ class NNLookup(lshIndex: LSHIndex) extends Serializable {
    * @return The RDD of (keyword list, resut) pairs
    */
   def lookup(queries: RDD[List[String]])
-  : RDD[(List[String], List[(Int, String, List[String])])] = ???
+  : RDD[(List[String], List[(Int, String, List[String])])] = {
+    val idxSeq_list = lshIndex.hash(queries)
+    lshIndex.lookup(idxSeq_list)
+      .map((inxSeq, queries, output) => (queries, output))
+  }
 }

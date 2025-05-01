@@ -15,6 +15,8 @@ import scala.reflect.ClassTag
 class LSHIndex(data: RDD[(Int, String, List[String])], seed : IndexedSeq[Int]) extends Serializable {
   private val minhash = new MinHash(seed)
 
+  private var bucketsCached: RDD[(IndexedSeq[Int], List[(Int, String, List[String])])] = null
+
   /**
    * Hash function for an RDD of queries.
    *
@@ -31,7 +33,22 @@ class LSHIndex(data: RDD[(Int, String, List[String])], seed : IndexedSeq[Int]) e
    * @return Data structure of LSH index
    */
   def getBuckets()
-  : RDD[(IndexedSeq[Int], List[(Int, String, List[String])])] = ???
+  : RDD[(IndexedSeq[Int], List[(Int, String, List[String])])] = {
+    // data: RDD[(Int, String, List[String])]
+    // Hash:                   list[str] -> (IndexedSeq[Int], List[String])
+    // agg : RDD[(Int, String, IDX, list[Str])]
+    //TODO Test
+    if (bucketsCached == null) {
+      bucketsCached = data
+        .map(idTitleGenres =>
+          val bucketId = minhash.hash(idTitleGenres._3)
+          (bucketId, (idTitleGenres._1, idTitleGenres._2, idTitleGenres._3)))
+        .aggregateByKey(Nil: List[(Int, String, List[String])])((a, b) =>
+          b :: a,
+          (a, b) => b ::: a)
+    }
+    bucketsCached
+  }
 
   /**
    * Lookup operation on the LSH index
@@ -42,5 +59,8 @@ class LSHIndex(data: RDD[(Int, String, List[String])], seed : IndexedSeq[Int]) e
    *         If no match exists in the LSH index, return an empty result list.
    */
   def lookup[T: ClassTag](queries: RDD[(IndexedSeq[Int], T)])
-  : RDD[(IndexedSeq[Int], T, List[(Int, String, List[String])])] = ???
+  : RDD[(IndexedSeq[Int], T, List[(Int, String, List[String])])] = {
+    //TODO Test
+    queries.join(getBuckets()).map(a => (a._1, a._2._1, a._2._2))
+  }
 }
