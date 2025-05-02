@@ -42,10 +42,11 @@ class Recommender(sc: SparkContext, index: LSHIndex, ratings: RDD[(Int, Int, Opt
 
     print("\n -=-=-=-=-=-=-=-=-=-=-=-=-=- \n")
     temp.foreach(a => print(a))
+    print("\n ----- \n")
 
     temp.take(K)
       .toList.map((a,b) =>
-        print( "(" + a + ", " + ")")
+        print( "(" + a + ", " + b + ")")
         Console.flush()
         (a,b)
       )
