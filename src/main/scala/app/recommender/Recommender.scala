@@ -30,8 +30,25 @@ class Recommender(sc: SparkContext, index: LSHIndex, ratings: RDD[(Int, Int, Opt
   /**
    * The same as recommendBaseline, but using the CollaborativeFiltering predictor
    */
+  /**
+   * Returns the top K recommendations for movies similar to the List of genres
+   * for userID using the CollaborativeFiltering
+   */
   def recommendCollaborative(userId: Int, genre: List[String], K: Int): List[(Int, Double)] = {
     val idsOfSimilarFilms = nn_lookup.lookup(sc.parallelize(Seq(genre))).map((data) => data._2.map(data2 => data2._1)).flatMap(a => a)
-    collaborativePredictor.predict(userId, idsOfSimilarFilms).sortBy((id, score) => score, ascending = false).take(K).toList
+    val temp = collaborativePredictor
+      .predict(userId, idsOfSimilarFilms)
+      .sortBy((id, score) => score, ascending = false)
+
+    print("\n -=-=-=-=-=-=-=-=-=-=-=-=-=- \n")
+    temp.foreach(a => print(a))
+
+    temp.take(K)
+      .toList.map((a,b) =>
+        print( "(" + a + ", " + ")")
+        Console.flush()
+        (a,b)
+      )
+
   }
 }

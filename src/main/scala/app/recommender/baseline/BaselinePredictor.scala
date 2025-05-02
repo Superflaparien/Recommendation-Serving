@@ -37,8 +37,6 @@ class BaselinePredictor() extends Serializable {
         (a,b) => (a._1 + b._1, a._2 + b._2),
         (a,b) => (a._1 + b._1, a._2 + b._2))
 
-    // Need userAvg VS this Grade.
-
 
     // Becomes a RDD[(Int, (Double, Int))] that is (movieId, (sumOfGrades, totalNumberOfGrades))
     normalizedDeviationTuple = ratingsRDD.

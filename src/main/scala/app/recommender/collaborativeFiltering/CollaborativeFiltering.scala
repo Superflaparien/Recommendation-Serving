@@ -15,8 +15,8 @@ class CollaborativeFiltering(rank: Int,
 
   def init(ratingsRDD: RDD[(Int, Int, Option[Double], Double, Int)]): Unit = {
     val ratings = ratingsRDD.map((userId,titleId, _, rating,_) => Rating.apply(userId, titleId, rating))
-
-    model = ALS.train(ratings, 10, maxIterations)
+    val als = (new ALS()).setSeed(seed).setLambda(regularizationParameter).setIterations(maxIterations).setRank(rank).setBlocks(n_parallel)
+    model = als.run(ratings)
   }
 
   def predict(userId: Int, movieIds: RDD[Int]): RDD[(Int, Double)] = {
