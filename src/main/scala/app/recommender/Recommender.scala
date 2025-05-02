@@ -16,15 +16,33 @@ class Recommender(sc: SparkContext, index: LSHIndex, ratings: RDD[(Int, Int, Opt
 
   private val baselinePredictor = new BaselinePredictor()
   baselinePredictor.init(ratings)
+  private val aggregatedRatings = aggRatings(ratings) // "Map" (UserId, List[(MoviesId, Ratings)])
 
+  private def aggRatings(data: RDD[(Int, Int, Option[Double], Double, Int)]): RDD[(Int, List[(Int, Double)])] = {
+    data
+      .map((userId, movieId, _, grade,_) => (userId, (movieId, grade)))
+      .aggregateByKey(Nil:List[(Int, Double)])(
+        (array, tuple) => tuple :: array,
+        (arrayA, arrayB) => arrayB ::: arrayA)
+  }
+
+  private def getSimilarUseenFilms(userId:Int, genre: List[String]): RDD[Int] = {
+    val idsOfSimilarFilms = nn_lookup.lookup(sc.parallelize(Seq(genre))).map((data) => data._2.map(data2 => data2._1)).flatMap(a => a)
+    val alreadySeenFilms = aggregatedRatings.filter((user, _) => user == userId).first()._2.map((movieId, rating) => movieId)
+    idsOfSimilarFilms.filter(filmId => !alreadySeenFilms.contains(filmId))
+  }
 
   /**
    * Returns the top K recommendations for movies similar to the List of genres
    * for userID using the BaseLinePredictor
    */
   def recommendBaseline(userId: Int, genre: List[String], K: Int): List[(Int, Double)] = {
-    val idsOfSimilarFilms = nn_lookup.lookup(sc.parallelize(Seq(genre))).map((data) => data._2.map(data2 => data2._1)).flatMap(a => a)
-    baselinePredictor.predict(userId, idsOfSimilarFilms).sortBy((id, score) => score, ascending = false).take(K).toList
+    val idsToPredict = getSimilarUseenFilms(userId, genre)
+    baselinePredictor
+      .predict(userId, idsToPredict)
+      .sortBy((id, score) => score, ascending = false)
+      .take(K)
+      .toList
   }
 
   /**
@@ -35,21 +53,11 @@ class Recommender(sc: SparkContext, index: LSHIndex, ratings: RDD[(Int, Int, Opt
    * for userID using the CollaborativeFiltering
    */
   def recommendCollaborative(userId: Int, genre: List[String], K: Int): List[(Int, Double)] = {
-    val idsOfSimilarFilms = nn_lookup.lookup(sc.parallelize(Seq(genre))).map((data) => data._2.map(data2 => data2._1)).flatMap(a => a)
-    val temp = collaborativePredictor
-      .predict(userId, idsOfSimilarFilms)
+    val idsToPredict = getSimilarUseenFilms(userId, genre)
+    collaborativePredictor
+      .predict(userId, idsToPredict)
       .sortBy((id, score) => score, ascending = false)
-
-    print("\n -=-=-=-=-=-=-=-=-=-=-=-=-=- \n")
-    temp.foreach(a => print(a))
-    print("\n ----- \n")
-
-    temp.take(K)
-      .toList.map((a,b) =>
-        print( "(" + a + ", " + b + ")")
-        Console.flush()
-        (a,b)
-      )
-
+      .take(K)
+      .toList
   }
 }
