@@ -11,10 +11,18 @@ class CollaborativeFiltering(rank: Int,
 
   // NOTE: set the parameters according to the project description to get reproducible (deterministic) results.
   private val maxIterations = 20
-  private var model = null
+  private var model: MatrixFactorizationModel = null
 
-  def init(ratingsRDD: RDD[(Int, Int, Option[Double], Double, Int)]): Unit = ???
+  def init(ratingsRDD: RDD[(Int, Int, Option[Double], Double, Int)]): Unit = {
+    val ratings = ratingsRDD.map((userId,titleId, _, rating,_) => Rating.apply(userId, titleId, rating))
 
-  def predict(userId: Int, movieIds: RDD[Int]): RDD[(Int, Double)] = ???
+    model = ALS.train(ratings, 10, maxIterations)
+  }
+
+  def predict(userId: Int, movieIds: RDD[Int]): RDD[(Int, Double)] = {
+    val input = movieIds.map(movieId => (userId,movieId))
+    model.predict(input)
+      .map(rating => (rating.product,rating.rating) )
+  }
 
 }
